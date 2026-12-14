@@ -15,7 +15,18 @@ import requests
 
 ROOT = Path(__file__).parent
 MSK = dt.timezone(dt.timedelta(hours=3))
-GRAPH = "https://graph.instagram.com/v23.0"
+IG_USER_ID = "17841480895283317"  # @anya.derzhis
+
+
+def graph_base():
+    """Ключ от входа через Instagram (IGAA...) работает на graph.instagram.com,
+    ключ от входа через Facebook для компаний (EAA...) на graph.facebook.com."""
+    t = os.environ.get("IG_TOKEN", "")
+    host = "graph.instagram.com" if t.startswith("IG") else "graph.facebook.com"
+    return f"https://{host}/v23.0"
+
+
+GRAPH = graph_base()
 
 
 def load(name, default):
@@ -93,21 +104,21 @@ def post_instagram(item):
     base = os.environ["IMG_BASE_URL"].rstrip("/")
     urls = [f"{base}/posts/{item.get('folder', item['id'])}/ig/{f.name}" for f in images(item.get("folder", item["id"]), "ig")]
     if len(urls) == 1:
-        cid = requests.post(f"{GRAPH}/me/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
+        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
     else:
         kids = []
         for u in urls:
-            r = requests.post(f"{GRAPH}/me/media", data={"image_url": u, "is_carousel_item": "true", "access_token": token}, timeout=60).json()
+            r = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"image_url": u, "is_carousel_item": "true", "access_token": token}, timeout=60).json()
             if "id" not in r:
                 raise RuntimeError(f"Instagram слайд: {r}")
             kids.append(r["id"])
         for k in kids:
             ig_wait(k, token)
-        cid = requests.post(f"{GRAPH}/me/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
+        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
     if "id" not in cid:
         raise RuntimeError(f"Instagram контейнер: {cid}")
     ig_wait(cid["id"], token)
-    r = requests.post(f"{GRAPH}/me/media_publish", data={"creation_id": cid["id"], "access_token": token}, timeout=60).json()
+    r = requests.post(f"{GRAPH}/{IG_USER_ID}/media_publish", data={"creation_id": cid["id"], "access_token": token}, timeout=60).json()
     if "id" not in r:
         raise RuntimeError(f"Instagram публикация: {r}")
     print("Instagram: опубликовано", r["id"])
@@ -125,8 +136,12 @@ def check():
     if r.get("status") != "administrator" or not r.get("can_post_messages"):
         sys.exit(1)
     if os.environ.get("IG_TOKEN"):
-        u = requests.get(f"{GRAPH}/me", params={"fields": "username", "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
+        u = requests.get(f"{GRAPH}/{IG_USER_ID}", params={"fields": "username,media_count", "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
         print("Instagram:", u.get("username") or u)
+        lim = requests.get(f"{GRAPH}/{IG_USER_ID}/content_publishing_limit", params={"fields": "quota_usage,config", "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
+        print("Лимит публикаций:", lim)
+        if not u.get("username"):
+            sys.exit(1)
 
 
 def main():
