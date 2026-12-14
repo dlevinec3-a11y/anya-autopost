@@ -33,7 +33,7 @@ def images(folder, sub):
 
 
 def post_telegram(item):
-    token, chat = os.environ["TG_TOKEN"], os.environ.get("TG_CHAT", "@anya_derzhis")
+    token, chat = os.environ["TG_TOKEN"], os.environ.get("TG_CHAT") or "@anya_derzhis"
     files = images(item["folder"], "tg")
     media, payload = [], {}
     for i, f in enumerate(files):
@@ -91,7 +91,25 @@ def post_instagram(item):
     print("Instagram: опубликовано", r["id"])
 
 
+def check():
+    """Проверка без публикации: бот жив и является админом канала."""
+    token, chat = os.environ["TG_TOKEN"], os.environ.get("TG_CHAT") or "@anya_derzhis"
+    me = requests.get(f"https://api.telegram.org/bot{token}/getMe", timeout=30).json()
+    print("Бот:", me.get("result", {}).get("username"), me.get("ok"))
+    m = requests.get(f"https://api.telegram.org/bot{token}/getChatMember",
+                     params={"chat_id": chat, "user_id": me["result"]["id"]}, timeout=30).json()
+    r = m.get("result", {})
+    print("В канале:", r.get("status"), "может публиковать:", r.get("can_post_messages"))
+    if r.get("status") != "administrator" or not r.get("can_post_messages"):
+        sys.exit(1)
+    if os.environ.get("IG_TOKEN"):
+        u = requests.get(f"{GRAPH}/me", params={"fields": "username", "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
+        print("Instagram:", u.get("username") or u)
+
+
 def main():
+    if os.environ.get("POST_ID") == "check":
+        return check()
     today = dt.datetime.now(MSK).date().isoformat()
     force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
     queue, state = load("queue.json", []), load("state.json", {})
