@@ -150,19 +150,21 @@ def main():
     today = dt.datetime.now(MSK).date().isoformat()
     force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
     queue, state = load("queue.json", []), load("state.json", {})
-    due = [q for q in queue if (q["id"] == force if force else q["date"] <= today)]
-    errors = []
-    for item in due:
+    errors, posted = [], set()  # не больше одного поста в сеть за запуск (антиспам)
+    for item in queue:
         st = state.setdefault(item["id"], {})
         for net, fn, need in (("tg", post_telegram, "TG_TOKEN"), ("ig", post_instagram, "IG_TOKEN")):
-            if st.get(net) or net not in item.get("where", ["tg", "ig"]) or not os.environ.get(need):
+            # своя дата для сети: date_tg / date_ig, иначе общая date
+            due = item["id"] == force if force else item.get(f"date_{net}", item["date"]) <= today
+            if not due or net in posted or st.get(net) or net not in item.get("where", ["tg", "ig"]) or not os.environ.get(need):
                 continue
             try:
                 fn(item)
                 st[net] = dt.datetime.now(MSK).isoformat(timespec="minutes")
+                posted.add(net)
             except Exception as e:  # продолжаем с другой сетью
                 errors.append(f"{item['id']}/{net}: {e}")
-        save("state.json", state)
+    save("state.json", {k: v for k, v in state.items() if v})
     if errors:
         print("\n".join(errors))
         sys.exit(1)
