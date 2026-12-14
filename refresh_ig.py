@@ -11,7 +11,8 @@ import requests
 
 old = os.environ["IG_TOKEN"]
 if not old.startswith("IG"):
-    raise SystemExit(0) if print("Ключ системного пользователя бессрочный, продлевать не нужно.") is None else None
+    print("Ключ Meta для компаний бессрочный, продлевать не нужно.")
+    raise SystemExit(0)
 r = requests.get("https://graph.instagram.com/refresh_access_token",
                  params={"grant_type": "ig_refresh_token", "access_token": old}, timeout=60).json()
 if "access_token" not in r:
