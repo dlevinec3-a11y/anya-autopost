@@ -32,19 +32,42 @@ def images(folder, sub):
     return sorted(p for p in d.iterdir() if p.suffix.lower() in (".jpg", ".jpeg"))
 
 
+def tg_api(method, token, **kw):
+    r = requests.post(f"https://api.telegram.org/bot{token}/{method}", timeout=120, **kw)
+    if not r.ok:
+        raise RuntimeError(f"Telegram {method}: {r.status_code} {r.text[:300]}")
+    return r.json()["result"]
+
+
 def post_telegram(item):
+    """Пост в TG: картинки (если есть) + текст, затем по желанию опрос."""
     token, chat = os.environ["TG_TOKEN"], os.environ.get("TG_CHAT") or "@anya_derzhis"
-    files = images(item["folder"], "tg")
+    text = item.get("text_tg") or item.get("caption_tg", "")
+    has_imgs = (ROOT / "posts" / item.get("folder", item["id"]) / "tg").is_dir()
+    if not has_imgs:
+        tg_api("sendMessage", token, data={"chat_id": chat, "text": text})
+    else:
+        _post_tg_images(item, token, chat, text)
+    if item.get("poll"):
+        pl = item["poll"]
+        tg_api("sendPoll", token, data={"chat_id": chat, "question": pl["question"],
+                                         "options": json.dumps(pl["options"], ensure_ascii=False),
+                                         "is_anonymous": "true"})
+    print("Telegram: опубликовано")
+
+
+def _post_tg_images(item, token, chat, text):
+    files = images(item.get("folder", item["id"]), "tg")
     media, payload = [], {}
     for i, f in enumerate(files):
         m = {"type": "photo", "media": f"attach://p{i}"}
-        if i == 0 and item.get("caption_tg"):
-            m["caption"] = item["caption_tg"]
+        if i == 0 and text:
+            m["caption"] = text
         media.append(m)
         payload[f"p{i}"] = (f.name, f.read_bytes(), "image/jpeg")
     if len(media) == 1:
         r = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",
-                          data={"chat_id": chat, "caption": item.get("caption_tg", "")},
+                          data={"chat_id": chat, "caption": text},
                           files={"photo": payload["p0"]}, timeout=120)
     else:
         r = requests.post(f"https://api.telegram.org/bot{token}/sendMediaGroup",
@@ -52,7 +75,6 @@ def post_telegram(item):
                           files=payload, timeout=120)
     if not r.ok:
         raise RuntimeError(f"Telegram: {r.status_code} {r.text[:300]}")
-    print("Telegram: опубликовано")
 
 
 def ig_wait(cid, token):
@@ -69,7 +91,7 @@ def ig_wait(cid, token):
 def post_instagram(item):
     token = os.environ["IG_TOKEN"]
     base = os.environ["IMG_BASE_URL"].rstrip("/")
-    urls = [f"{base}/posts/{item['folder']}/ig/{f.name}" for f in images(item["folder"], "ig")]
+    urls = [f"{base}/posts/{item.get('folder', item['id'])}/ig/{f.name}" for f in images(item.get("folder", item["id"]), "ig")]
     if len(urls) == 1:
         cid = requests.post(f"{GRAPH}/me/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
     else:
