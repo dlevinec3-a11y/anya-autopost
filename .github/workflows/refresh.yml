@@ -1,0 +1,16 @@
+name: Продление токена Instagram
+on:
+  schedule:
+    - cron: "0 9 * * 1"   # по понедельникам
+  workflow_dispatch:
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: '[ -z "$IG_TOKEN" ] && echo "IG_TOKEN не задан" || python refresh_ig.py'
