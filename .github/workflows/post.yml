@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       post_id:
-        description: "id поста для ручной публикации (пусто = по расписанию)"
+        description: "id поста для ручной публикации (пусто = по расписанию, check = проверка без публикации)"
         required: false
 permissions:
   contents: write
