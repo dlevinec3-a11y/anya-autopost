@@ -1,0 +1,117 @@
+"""Публикует очередную карусель в Telegram-канал и Instagram.
+
+Очередь: queue.json (дата по Москве -> папка в posts/ и подписи).
+Состояние: state.json (что уже опубликовано), коммитится workflow.
+Токены только из переменных окружения (GitHub Secrets).
+"""
+import datetime as dt
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).parent
+MSK = dt.timezone(dt.timedelta(hours=3))
+GRAPH = "https://graph.instagram.com/v23.0"
+
+
+def load(name, default):
+    p = ROOT / name
+    return json.loads(p.read_text("utf-8")) if p.exists() else default
+
+
+def save(name, data):
+    (ROOT / name).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
+
+
+def images(folder, sub):
+    d = ROOT / "posts" / folder / sub
+    return sorted(p for p in d.iterdir() if p.suffix.lower() in (".jpg", ".jpeg"))
+
+
+def post_telegram(item):
+    token, chat = os.environ["TG_TOKEN"], os.environ.get("TG_CHAT", "@anya_derzhis")
+    files = images(item["folder"], "tg")
+    media, payload = [], {}
+    for i, f in enumerate(files):
+        m = {"type": "photo", "media": f"attach://p{i}"}
+        if i == 0 and item.get("caption_tg"):
+            m["caption"] = item["caption_tg"]
+        media.append(m)
+        payload[f"p{i}"] = (f.name, f.read_bytes(), "image/jpeg")
+    if len(media) == 1:
+        r = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",
+                          data={"chat_id": chat, "caption": item.get("caption_tg", "")},
+                          files={"photo": payload["p0"]}, timeout=120)
+    else:
+        r = requests.post(f"https://api.telegram.org/bot{token}/sendMediaGroup",
+                          data={"chat_id": chat, "media": json.dumps(media, ensure_ascii=False)},
+                          files=payload, timeout=120)
+    if not r.ok:
+        raise RuntimeError(f"Telegram: {r.status_code} {r.text[:300]}")
+    print("Telegram: опубликовано")
+
+
+def ig_wait(cid, token):
+    for _ in range(30):
+        s = requests.get(f"{GRAPH}/{cid}", params={"fields": "status_code", "access_token": token}, timeout=60).json()
+        if s.get("status_code") == "FINISHED":
+            return
+        if s.get("status_code") == "ERROR":
+            raise RuntimeError(f"Instagram: контейнер {cid} с ошибкой {s}")
+        time.sleep(5)
+    raise RuntimeError("Instagram: контейнер не обработан вовремя")
+
+
+def post_instagram(item):
+    token = os.environ["IG_TOKEN"]
+    base = os.environ["IMG_BASE_URL"].rstrip("/")
+    urls = [f"{base}/posts/{item['folder']}/ig/{f.name}" for f in images(item["folder"], "ig")]
+    if len(urls) == 1:
+        cid = requests.post(f"{GRAPH}/me/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
+    else:
+        kids = []
+        for u in urls:
+            r = requests.post(f"{GRAPH}/me/media", data={"image_url": u, "is_carousel_item": "true", "access_token": token}, timeout=60).json()
+            if "id" not in r:
+                raise RuntimeError(f"Instagram слайд: {r}")
+            kids.append(r["id"])
+        for k in kids:
+            ig_wait(k, token)
+        cid = requests.post(f"{GRAPH}/me/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
+    if "id" not in cid:
+        raise RuntimeError(f"Instagram контейнер: {cid}")
+    ig_wait(cid["id"], token)
+    r = requests.post(f"{GRAPH}/me/media_publish", data={"creation_id": cid["id"], "access_token": token}, timeout=60).json()
+    if "id" not in r:
+        raise RuntimeError(f"Instagram публикация: {r}")
+    print("Instagram: опубликовано", r["id"])
+
+
+def main():
+    today = dt.datetime.now(MSK).date().isoformat()
+    force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
+    queue, state = load("queue.json", []), load("state.json", {})
+    due = [q for q in queue if (q["id"] == force if force else q["date"] <= today)]
+    errors = []
+    for item in due:
+        st = state.setdefault(item["id"], {})
+        for net, fn, need in (("tg", post_telegram, "TG_TOKEN"), ("ig", post_instagram, "IG_TOKEN")):
+            if st.get(net) or net not in item.get("where", ["tg", "ig"]) or not os.environ.get(need):
+                continue
+            try:
+                fn(item)
+                st[net] = dt.datetime.now(MSK).isoformat(timespec="minutes")
+            except Exception as e:  # продолжаем с другой сетью
+                errors.append(f"{item['id']}/{net}: {e}")
+        save("state.json", state)
+    if errors:
+        print("\n".join(errors))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
