@@ -171,7 +171,8 @@ def main():
     if meta and os.environ.get("TG_TOKEN") and state.get("_tg_meta") != meta["v"]:
         try:
             chat = os.environ.get("TG_CHAT") or "@anya_derzhis"
-            tg_api("setChatTitle", os.environ["TG_TOKEN"], data={"chat_id": chat, "title": meta["title"]})
+            if meta.get("title"):
+                tg_api("setChatTitle", os.environ["TG_TOKEN"], data={"chat_id": chat, "title": meta["title"]})
             tg_api("setChatDescription", os.environ["TG_TOKEN"], data={"chat_id": chat, "description": meta["description"]})
             state["_tg_meta"] = meta["v"]
         except Exception as e:
