@@ -59,6 +59,8 @@ def post_telegram(item):
         tg_api("sendMessage", token, data={"chat_id": chat, "text": text})
     else:
         _post_tg_images(item, token, chat, text)
+    for extra in item.get("extra_tg", []):  # доп. сообщения после поста (например, полный список)
+        tg_api("sendMessage", token, data={"chat_id": chat, "text": extra})
     if item.get("poll"):
         pl = item["poll"]
         tg_api("sendPoll", token, data={"chat_id": chat, "question": pl["question"],
