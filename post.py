@@ -61,6 +61,11 @@ def post_telegram(item):
         _post_tg_images(item, token, chat, text)
     for extra in item.get("extra_tg", []):  # доп. сообщения после поста (например, полный список)
         tg_api("sendMessage", token, data={"chat_id": chat, "text": extra})
+    for doc in item.get("extra_tg_doc", []):  # файл после поста (например, PDF)
+        path = ROOT / "posts" / item.get("folder", item["id"]) / doc["file"]
+        with open(path, "rb") as f:
+            tg_api("sendDocument", token, data={"chat_id": chat, "caption": doc.get("caption", "")},
+                   files={"document": (path.name, f)})
     if item.get("poll"):
         pl = item["poll"]
         tg_api("sendPoll", token, data={"chat_id": chat, "question": pl["question"],
@@ -162,6 +167,15 @@ def main():
     force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
     queue, state = load("queue.json", []), load("state.json", {})
     errors, posted = [], set()  # не больше одного поста в сеть за запуск (антиспам)
+    meta = load("tg_meta.json", None)  # название и описание канала, применяются один раз на версию
+    if meta and os.environ.get("TG_TOKEN") and state.get("_tg_meta") != meta["v"]:
+        try:
+            chat = os.environ.get("TG_CHAT") or "@anya_derzhis"
+            tg_api("setChatTitle", os.environ["TG_TOKEN"], data={"chat_id": chat, "title": meta["title"]})
+            tg_api("setChatDescription", os.environ["TG_TOKEN"], data={"chat_id": chat, "description": meta["description"]})
+            state["_tg_meta"] = meta["v"]
+        except Exception as e:
+            print(f"tg_meta не применено: {e}")  # не валим запуск из-за прав бота
     for item in queue:
         st = state.setdefault(item["id"], {})
         for net, fn, need in (("tg", post_telegram, "TG_TOKEN"), ("ig", post_instagram, "IG_TOKEN")):
