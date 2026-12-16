@@ -140,6 +140,13 @@ def check():
         print("Instagram:", u.get("username") or u)
         lim = requests.get(f"{GRAPH}/{IG_USER_ID}/content_publishing_limit", params={"fields": "quota_usage,config", "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
         print("Лимит публикаций:", lim)
+        # можно ли брать музыку для Reels через Audio API
+        for q in ("Last Christmas", ""):
+            a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID, "search_query": q, "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
+            items = a.get("data") or []
+            print(f"Музыка [{q or 'тренды'}]:", len(items), "треков" if items else a)
+            for it in items[:5]:
+                print("  ", it)
         if not u.get("username"):
             sys.exit(1)
 
