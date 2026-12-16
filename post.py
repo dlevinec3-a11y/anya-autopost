@@ -153,7 +153,8 @@ def check():
 
 def main():
     if os.environ.get("POST_ID") == "check":
-        return check()
+        check()
+        return collect_stats()
     today = dt.datetime.now(MSK).date().isoformat()
     force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
     queue, state = load("queue.json", []), load("state.json", {})
@@ -172,9 +173,34 @@ def main():
             except Exception as e:  # продолжаем с другой сетью
                 errors.append(f"{item['id']}/{net}: {e}")
     save("state.json", {k: v for k, v in state.items() if v})
+    collect_stats()
     if errors:
         print("\n".join(errors))
         sys.exit(1)
+
+
+def collect_stats():
+    """Статистика всех постов Instagram в stats.json (для анализа, что заходит)."""
+    token = os.environ.get("IG_TOKEN")
+    if not token:
+        return
+    try:
+        media = requests.get(f"{GRAPH}/{IG_USER_ID}/media", params={"fields": "id,caption,timestamp,media_type,like_count,comments_count,permalink", "limit": 50, "access_token": token}, timeout=60).json().get("data", [])
+        prof = requests.get(f"{GRAPH}/{IG_USER_ID}", params={"fields": "followers_count,media_count", "access_token": token}, timeout=30).json()
+        rows = []
+        for m in media:
+            ins = {}
+            for metric in ("reach", "shares", "saved", "views", "total_interactions"):
+                r = requests.get(f"{GRAPH}/{m['id']}/insights", params={"metric": metric, "access_token": token}, timeout=30).json()
+                if r.get("data"):
+                    ins[metric] = r["data"][0]["values"][0]["value"]
+            rows.append({"date": m.get("timestamp"), "type": m.get("media_type"), "likes": m.get("like_count"), "comments": m.get("comments_count"), **ins, "caption": (m.get("caption") or "")[:60], "url": m.get("permalink")})
+        stats = load("stats.json", {})
+        stats[dt.datetime.now(MSK).date().isoformat()] = {"followers": prof.get("followers_count"), "posts": rows}
+        save("stats.json", stats)
+        print("Статистика:", prof.get("followers_count"), "подписчиков,", len(rows), "постов")
+    except Exception as e:  # статистика не должна ломать публикацию
+        print("Статистика не собрана:", e)
 
 
 if __name__ == "__main__":
