@@ -104,7 +104,7 @@ def post_instagram(item):
     base = os.environ["IMG_BASE_URL"].rstrip("/")
     urls = [f"{base}/posts/{item.get('folder', item['id'])}/ig/{f.name}" for f in images(item.get("folder", item["id"]), "ig")]
     if len(urls) == 1:
-        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
+        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token, "is_ai_generated": "true"}, timeout=60).json()
     else:
         kids = []
         for u in urls:
@@ -114,7 +114,7 @@ def post_instagram(item):
             kids.append(r["id"])
         for k in kids:
             ig_wait(k, token)
-        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": item.get("caption_ig", ""), "access_token": token}, timeout=60).json()
+        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": item.get("caption_ig", ""), "access_token": token, "is_ai_generated": "true"}, timeout=60).json()
     if "id" not in cid:
         raise RuntimeError(f"Instagram контейнер: {cid}")
     ig_wait(cid["id"], token)
