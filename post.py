@@ -156,6 +156,7 @@ def main():
         check()
         return collect_stats()
     today = dt.datetime.now(MSK).date().isoformat()
+    now_hm = dt.datetime.now(MSK).strftime("%H:%M")  # not_before: пост не раньше этого времени МСК
     force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
     queue, state = load("queue.json", []), load("state.json", {})
     errors, posted = [], set()  # не больше одного поста в сеть за запуск (антиспам)
@@ -163,7 +164,8 @@ def main():
         st = state.setdefault(item["id"], {})
         for net, fn, need in (("tg", post_telegram, "TG_TOKEN"), ("ig", post_instagram, "IG_TOKEN")):
             # своя дата для сети: date_tg / date_ig, иначе общая date
-            due = item["id"] == force if force else item.get(f"date_{net}", item["date"]) <= today
+            due = item["id"] == force if force else (item.get(f"date_{net}", item["date"]) <= today
+                                                     and now_hm >= item.get("not_before", "00:00"))
             if not due or net in posted or st.get(net) or net not in item.get("where", ["tg", "ig"]) or not os.environ.get(need):
                 continue
             try:
