@@ -56,7 +56,8 @@ def post_telegram(item):
     text = item.get("text_tg") or item.get("caption_tg", "")
     has_imgs = (ROOT / "posts" / item.get("folder", item["id"]) / "tg").is_dir()
     if not has_imgs:
-        tg_api("sendMessage", token, data={"chat_id": chat, "text": text})
+        if text:  # опрос может идти без текста
+            tg_api("sendMessage", token, data={"chat_id": chat, "text": text})
     else:
         _post_tg_images(item, token, chat, text)
     for extra in item.get("extra_tg", []):  # доп. сообщения после поста (например, полный список)
@@ -158,6 +159,9 @@ def check():
             sys.exit(1)
 
 
+IG_PER_DAY = 2
+
+
 def main():
     if os.environ.get("POST_ID") == "check":
         check()
@@ -167,6 +171,7 @@ def main():
     force = os.environ.get("POST_ID")  # ручной запуск конкретного поста
     queue, state = load("queue.json", []), load("state.json", {})
     errors, posted = [], set()  # не больше одного поста в сеть за запуск (антиспам)
+    ig_today = sum(1 for v in state.values() if isinstance(v, dict) and str(v.get("ig", "")).startswith(today))
     meta = load("tg_meta.json", None)  # название и описание канала, применяются один раз на версию
     if meta and os.environ.get("TG_TOKEN") and state.get("_tg_meta") != meta["v"]:
         try:
@@ -183,12 +188,16 @@ def main():
             # своя дата для сети: date_tg / date_ig, иначе общая date
             due = item["id"] == force if force else (item.get(f"date_{net}", item["date"]) <= today
                                                      and now_hm >= item.get("not_before", "00:00"))
+            if net == "ig" and not force and ig_today >= IG_PER_DAY:
+                continue  # Instagram: не больше IG_PER_DAY постов в сутки (антиспам)
             if not due or net in posted or st.get(net) or net not in item.get("where", ["tg", "ig"]) or not os.environ.get(need):
                 continue
             try:
                 fn(item)
                 st[net] = dt.datetime.now(MSK).isoformat(timespec="minutes")
                 posted.add(net)
+                if net == "ig":
+                    ig_today += 1
             except Exception as e:  # продолжаем с другой сетью
                 errors.append(f"{item['id']}/{net}: {e}")
     save("state.json", {k: v for k, v in state.items() if v})
