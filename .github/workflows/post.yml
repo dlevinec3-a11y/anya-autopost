@@ -2,6 +2,9 @@ name: Автопост
 on:
   schedule:
     - cron: "7,37 5-19 * * *"   # каждые 30 минут с 08:07 до 22:37 МСК; время поста задаёт not_before в queue.json
+  push:
+    branches: [main]
+    paths: ["queue.json"]   # правка очереди сразу запускает робота (GitHub cron часто опаздывает)
   workflow_dispatch:
     inputs:
       post_id:
