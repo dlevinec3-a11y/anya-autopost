@@ -64,6 +64,14 @@
     "followers": 1,
     "posts": [
       {
+        "date": "2026-12-18T14:01:17+0000",
+        "type": "CAROUSEL_ALBUM",
+        "likes": 0,
+        "comments": 0,
+        "caption": "листай →\n☕️ 5 вопросов из эксперимента Артура Арона. Все 36 ",
+        "url": "https://www.instagram.com/p/DhF63BPFHoD/"
+      },
+      {
         "date": "2026-12-17T15:06:27+0000",
         "type": "CAROUSEL_ALBUM",
         "likes": 0,
