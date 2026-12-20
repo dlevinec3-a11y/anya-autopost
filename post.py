@@ -159,7 +159,8 @@ def check():
             sys.exit(1)
 
 
-IG_PER_DAY = 2
+IG_PER_DAY = 4
+IG_GAP_MIN = 120  # минимум минут между постами в Instagram (антиспам)
 
 
 def main():
@@ -172,6 +173,8 @@ def main():
     queue, state = load("queue.json", []), load("state.json", {})
     errors, posted = [], set()  # не больше одного поста в сеть за запуск (антиспам)
     ig_today = sum(1 for v in state.values() if isinstance(v, dict) and str(v.get("ig", "")).startswith(today))
+    ig_times = [dt.datetime.fromisoformat(v["ig"]) for v in state.values() if isinstance(v, dict) and v.get("ig")]
+    ig_last = max(ig_times) if ig_times else None
     meta = load("tg_meta.json", None)  # название и описание канала, применяются один раз на версию
     if meta and os.environ.get("TG_TOKEN") and state.get("_tg_meta") != meta["v"]:
         try:
@@ -188,8 +191,9 @@ def main():
             # своя дата для сети: date_tg / date_ig, иначе общая date
             due = item["id"] == force if force else (item.get(f"date_{net}", item["date"]) <= today
                                                      and now_hm >= item.get("not_before", "00:00"))
-            if net == "ig" and not force and ig_today >= IG_PER_DAY:
-                continue  # Instagram: не больше IG_PER_DAY постов в сутки (антиспам)
+            if net == "ig" and not force and (ig_today >= IG_PER_DAY or
+                    (ig_last and dt.datetime.now(MSK) - ig_last < dt.timedelta(minutes=IG_GAP_MIN))):
+                continue  # Instagram: не больше IG_PER_DAY в сутки и не чаще раза в IG_GAP_MIN минут (антиспам)
             if not due or net in posted or st.get(net) or net not in item.get("where", ["tg", "ig"]) or not os.environ.get(need):
                 continue
             try:
