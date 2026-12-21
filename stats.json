@@ -271,6 +271,14 @@
     "followers": 1,
     "posts": [
       {
+        "date": "2026-12-21T13:01:01+0000",
+        "type": "CAROUSEL_ALBUM",
+        "likes": 0,
+        "comments": 0,
+        "caption": "листай →\n🐾Две кошки и робот-пылесос. Что может пойти не так\n",
+        "url": "https://www.instagram.com/p/DhNiWKCFIty/"
+      },
+      {
         "date": "2026-12-21T08:01:16+0000",
         "type": "CAROUSEL_ALBUM",
         "likes": 0,
