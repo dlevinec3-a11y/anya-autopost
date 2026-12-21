@@ -121,7 +121,7 @@ def post_instagram(item):
         if not audio_id and reel.get("audio_query"):
             a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID,
                              "search_query": reel["audio_query"], "access_token": token}, timeout=30).json()
-            found = a.get("data") or []
+            found = (a.get("audio") or a.get("data")) or []
             for t in found[:5]:
                 print("Трек:", t.get("audio_id") or t.get("id"), t.get("title"), "|", t.get("display_artist"))
             if found:
@@ -183,7 +183,7 @@ def check():
         # можно ли брать музыку для Reels через Audio API
         for q in ("Last Christmas", ""):
             a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID, "search_query": q, "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
-            items = a.get("data") or []
+            items = (a.get("audio") or a.get("data")) or []
             print(f"Музыка [{q or 'тренды'}]:", len(items), "треков" if items else a)
             for it in items[:5]:
                 print("  ", it)
@@ -225,9 +225,9 @@ def main():
                 try:
                     a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID, "search_query": rq,
                                      "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
-                    for t in (a.get("data") or [])[:5]:
+                    for t in ((a.get("audio") or a.get("data")) or [])[:5]:
                         print(f"[музыка {item['id']}] {rq}:", t.get("audio_id") or t.get("id"), t.get("title"), "|", t.get("display_artist"))
-                    if not a.get("data"):
+                    if not (a.get("audio") or a.get("data")):
                         print(f"[музыка {item['id']}] {rq}: ничего", a)
                 except Exception as e:
                     print("поиск музыки:", e)
