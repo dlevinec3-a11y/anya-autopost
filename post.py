@@ -96,8 +96,8 @@ def _post_tg_images(item, token, chat, text):
         raise RuntimeError(f"Telegram: {r.status_code} {r.text[:300]}")
 
 
-def ig_wait(cid, token):
-    for _ in range(30):
+def ig_wait(cid, token, tries=30):
+    for _ in range(tries):
         s = requests.get(f"{GRAPH}/{cid}", params={"fields": "status_code", "access_token": token}, timeout=60).json()
         if s.get("status_code") == "FINISHED":
             return
@@ -111,6 +111,38 @@ def post_instagram(item):
     token = os.environ["IG_TOKEN"]
     base = os.environ["IMG_BASE_URL"].rstrip("/")
     urls = [f"{base}/posts/{item.get('folder', item['id'])}/ig/{f.name}" for f in images(item.get("folder", item["id"]), "ig")]
+    reel = item.get("reel")
+    if reel:
+        # Reels из наших картинок (mp4 лежит в posts/<id>/ig/) + музыка из Audio API
+        data = {"media_type": "REELS", "share_to_feed": "true", "caption": item.get("caption_ig", ""),
+                "video_url": f"{base}/posts/{item.get('folder', item['id'])}/ig/{reel['video']}",
+                "access_token": token, "is_ai_generated": "true"}
+        audio_id = reel.get("audio_id")
+        if not audio_id and reel.get("audio_query"):
+            a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID,
+                             "search_query": reel["audio_query"], "access_token": token}, timeout=30).json()
+            found = a.get("data") or []
+            for t in found[:5]:
+                print("Трек:", t.get("audio_id") or t.get("id"), t.get("title"), "|", t.get("display_artist"))
+            if found:
+                audio_id = found[0].get("audio_id") or found[0].get("id")
+        if audio_id:
+            data["audio_configuration"] = json.dumps({"audio_id": str(audio_id), "audio_volume": 100})
+        else:
+            print("Музыка не найдена, Reels без трека")
+        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data=data, timeout=60).json()
+        if "id" not in cid and "audio_configuration" in data:
+            print("Reels с музыкой не принят:", cid, "пробую без трека")
+            data.pop("audio_configuration")
+            cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data=data, timeout=60).json()
+        if "id" not in cid:
+            raise RuntimeError(f"Instagram Reels: {cid}")
+        ig_wait(cid["id"], token, tries=60)
+        r = requests.post(f"{GRAPH}/{IG_USER_ID}/media_publish", data={"creation_id": cid["id"], "access_token": token}, timeout=60).json()
+        if "id" not in r:
+            raise RuntimeError(f"Instagram публикация: {r}")
+        print("Instagram Reels: опубликовано", r["id"])
+        return
     if len(urls) == 1:
         cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data={"image_url": urls[0], "caption": item.get("caption_ig", ""), "access_token": token, "is_ai_generated": "true"}, timeout=60).json()
     else:
@@ -185,6 +217,20 @@ def main():
             state["_tg_meta"] = meta["v"]
         except Exception as e:
             print(f"tg_meta не применено: {e}")  # не валим запуск из-за прав бота
+    if os.environ.get("IG_TOKEN"):
+        # подсказка для Claude: какие треки находятся для будущих Reels (видно в логе запуска)
+        for item in queue:
+            rq = (item.get("reel") or {}).get("audio_query")
+            if rq and not item["reel"].get("audio_id") and not state.get(item["id"], {}).get("ig"):
+                try:
+                    a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID, "search_query": rq,
+                                     "access_token": os.environ["IG_TOKEN"]}, timeout=30).json()
+                    for t in (a.get("data") or [])[:5]:
+                        print(f"[музыка {item['id']}] {rq}:", t.get("audio_id") or t.get("id"), t.get("title"), "|", t.get("display_artist"))
+                    if not a.get("data"):
+                        print(f"[музыка {item['id']}] {rq}: ничего", a)
+                except Exception as e:
+                    print("поиск музыки:", e)
     for item in queue:
         st = state.setdefault(item["id"], {})
         for net, fn, need in (("tg", post_telegram, "TG_TOKEN"), ("ig", post_instagram, "IG_TOKEN")):
