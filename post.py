@@ -117,27 +117,38 @@ def post_instagram(item):
         data = {"media_type": "REELS", "share_to_feed": "true", "caption": item.get("caption_ig", ""),
                 "video_url": f"{base}/posts/{item.get('folder', item['id'])}/ig/{reel['video']}",
                 "access_token": token, "is_ai_generated": "true"}
-        audio_id = reel.get("audio_id")
-        if not audio_id and reel.get("audio_query"):
+        # Кандидаты по порядку: хиты (audio_ids, в т.ч. original_sound с записью хита), audio_id, поиск audio_query; в конце без трека
+        cands = [str(x) for x in reel.get("audio_ids", [])] + ([str(reel["audio_id"])] if reel.get("audio_id") else [])
+        if reel.get("audio_query"):
             a = requests.get(f"{GRAPH}/ig_audio", params={"audio_type": "music", "user_id": IG_USER_ID,
                              "search_query": reel["audio_query"], "access_token": token}, timeout=30).json()
             found = (a.get("audio") or a.get("data")) or []
-            for t in found[:5]:
-                print("Трек:", t.get("audio_id") or t.get("id"), t.get("title"), "|", t.get("display_artist"))
+            for t in found[:3]:
+                print("Трек из библиотеки:", t.get("audio_id") or t.get("id"), t.get("title"), "|", t.get("display_artist"))
             if found:
-                audio_id = found[0].get("audio_id") or found[0].get("id")
-        if audio_id:
-            data["audio_configuration"] = json.dumps({"audio_id": str(audio_id), "audio_volume": 100})
-        else:
-            print("Музыка не найдена, Reels без трека")
-        cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data=data, timeout=60).json()
-        if "id" not in cid and "audio_configuration" in data:
-            print("Reels с музыкой не принят:", cid, "пробую без трека")
-            data.pop("audio_configuration")
-            cid = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data=data, timeout=60).json()
-        if "id" not in cid:
-            raise RuntimeError(f"Instagram Reels: {cid}")
-        ig_wait(cid["id"], token, tries=60)
+                cands.append(str(found[0].get("audio_id") or found[0].get("id")))
+        cands.append(None)
+        cid = None
+        for aid in cands:
+            if aid:
+                data["audio_configuration"] = json.dumps({"audio_id": aid, "audio_volume": 100})
+            else:
+                data.pop("audio_configuration", None)
+                print("Reels без трека")
+            c = requests.post(f"{GRAPH}/{IG_USER_ID}/media", data=data, timeout=60).json()
+            if "id" not in c:
+                print("Трек", aid, "не принят:", c)
+                continue
+            try:
+                ig_wait(c["id"], token, tries=60)
+            except RuntimeError as e:
+                print("Трек", aid, "не прошёл обработку:", e)
+                continue
+            cid = c
+            print("Музыка:", aid)
+            break
+        if not cid:
+            raise RuntimeError("Instagram Reels: ни один вариант не прошёл")
         r = requests.post(f"{GRAPH}/{IG_USER_ID}/media_publish", data={"creation_id": cid["id"], "access_token": token}, timeout=60).json()
         if "id" not in r:
             raise RuntimeError(f"Instagram публикация: {r}")

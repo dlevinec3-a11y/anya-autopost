@@ -1,8 +1,10 @@
 music
-original_sound
-original_sound:Run Rudolph Run
-original_sound:Most Wonderful Time of the Year
-original_sound:Snowman Sia
-original_sound:Last Christmas
-original_sound:All I Want for Christmas
-original_sound:Rockin Around the Christmas Tree
+original_sound:Jingle Bell Rock Bobby Helms
+original_sound:Santa Tell Me Ariana Grande
+original_sound:Underneath the Tree Kelly Clarkson
+original_sound:Happy New Year ABBA
+original_sound:Let It Snow Dean Martin
+original_sound:Snowman Sia slowed
+original_sound:Christmas Baby Please Come Home Darlene Love
+original_sound:Holly Jolly Christmas Michael Buble
+original_sound:Feliz Navidad Jose Feliciano
