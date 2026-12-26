@@ -1,0 +1,15 @@
+name: Поиск музыки
+on:
+  push:
+    branches: [main]
+    paths: ["music_test.txt"]
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}" }
+        run: python music_search.py
