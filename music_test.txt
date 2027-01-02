@@ -1,2 +1,8 @@
-music
-original_sound
+original_sound:Human Nature Michael Jackson
+original_sound:Summer Love Justin Timberlake
+original_sound:Mambo No 5 Lou Bega
+original_sound:I'm With You Avril Lavigne
+original_sound:Sweater Weather
+original_sound:Dreams Fleetwood Mac
+original_sound:Mr Brightside
+original_sound:Little Fairy slowed
